@@ -124,6 +124,13 @@ Function .onInit
   SetRegView 64
 FunctionEnd
 
+; aggiornamento dal bottone del mixer (/S): niente pagine, alla fine riapre il programma
+Function .onInstSuccess
+  ${If} ${Silent}
+    Call LaunchApp
+  ${EndIf}
+FunctionEnd
+
 Function un.onInit
   SetRegView 64
 FunctionEnd
@@ -156,6 +163,9 @@ Section "$(SEC_MAIN)" SecMain
 SectionEnd
 
 Section "$(SEC_DESKTOP)" SecDesktop
+  ${If} ${Silent}
+    Return  ; un aggiornamento non rimette il collegamento se l'utente l'ha tolto
+  ${EndIf}
   SetShellVarContext all
   CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\${EXENAME}" 0
 SectionEnd

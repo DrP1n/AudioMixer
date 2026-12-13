@@ -1258,7 +1258,7 @@ class Bridge(QObject):
 
 
 APP_ID = "audiomixer-single-instance"
-APP_VERSION = "0.6.9"
+APP_VERSION = "0.6.10"
 # "utente/repository" su GitHub: con le release pubblicate li', il mixer avvisa delle versioni nuove
 UPDATE_REPO = "DrP1n/AudioMixer"
 
@@ -6491,8 +6491,8 @@ class Mixer(QWidget):
         self.update_btn.show()
 
     def start_update(self):
-        """Versione installata: scarica l'installer, lo avvia e chiude il mixer (l'installer lo
-        riapre alla fine). Portatile o da sorgente: apre la pagina di download."""
+        """Versione installata: scarica l'installer, lo avvia senza pagine (/S) e chiude il
+        mixer; l'installer lo riapre alla fine. Portatile o da sorgente: apre la pagina di download."""
         if PORTABLE or not getattr(sys, "frozen", False) or not self._update_setup:
             QDesktopServices.openUrl(QUrl(self._update_url))
             return
@@ -6515,7 +6515,7 @@ class Mixer(QWidget):
 
     def _run_installer(self, path):
         try:
-            os.startfile(path)
+            os.startfile(path, arguments="/S")
         except OSError:  # UAC rifiutato o file bloccato
             self._update_failed()
             return
