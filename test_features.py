@@ -204,9 +204,39 @@ class MiscTest(unittest.TestCase):
             {"name": "AudioMixer_Portable_0.7.0.zip", "browser_download_url": base + "p.zip"},
             {"name": "AudioMixer_Setup_0.7.0.exe", "browser_download_url": base + "s.exe"}]}
         with mock.patch("urllib.request.urlopen", lambda *a, **k: io.BytesIO(json.dumps(data).encode())):
-            self.assertEqual(mixer.latest_release("DrP1n/AudioMixer"), ("0.7.0", "page", base + "s.exe"))
+            self.assertEqual(mixer.latest_release("DrP1n/AudioMixer"),
+                             ("0.7.0", "page", base + "s.exe", base + "p.zip"))
             data["assets"][1]["browser_download_url"] = "https://evil.example/s.exe"
             self.assertEqual(mixer.latest_release("DrP1n/AudioMixer")[2], "")
+
+    def test_replace_portable_keeps_data(self):
+        def write(path, text):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+
+        def read(path):
+            with open(path) as f:
+                return f.read()
+
+        with tempfile.TemporaryDirectory() as src, tempfile.TemporaryDirectory() as dest:
+            for name, text in (("AudioMixer.exe", "new"), ("lingue/en.json", "new"), ("LICENSE", "L")):
+                write(os.path.join(src, name), text)
+            for name, text in (("AudioMixer.exe", "old"), ("lingue/en.json", "old"),
+                               ("data/settings.json", "mine"), ("portable.txt", "p")):
+                write(os.path.join(dest, name), text)
+            mixer.replace_portable(src, dest)
+            self.assertEqual(read(os.path.join(dest, "AudioMixer.exe")), "new")
+            self.assertEqual(read(os.path.join(dest, "AudioMixer.exe.old")), "old")
+            self.assertEqual(read(os.path.join(dest, "lingue/en.json")), "new")
+            self.assertEqual(read(os.path.join(dest, "data/settings.json")), "mine")
+            self.assertTrue(os.path.exists(os.path.join(dest, "portable.txt")))
+            os.remove(os.path.join(src, "AudioMixer.exe"))  # copia che fallisce: torna la vecchia
+            os.replace(os.path.join(dest, "AudioMixer.exe"), os.path.join(dest, "x"))
+            write(os.path.join(dest, "AudioMixer.exe"), "old")
+            with self.assertRaises(OSError):
+                mixer.replace_portable(src, dest)
+            self.assertEqual(read(os.path.join(dest, "AudioMixer.exe")), "old")
 
     def test_language_files_are_complete(self):
         self.assertEqual(mixer.LANGUAGE_PROBLEMS, [])

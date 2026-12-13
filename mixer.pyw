@@ -1258,7 +1258,7 @@ class Bridge(QObject):
 
 
 APP_ID = "audiomixer-single-instance"
-APP_VERSION = "0.6.10"
+APP_VERSION = "0.6.11"
 # "utente/repository" su GitHub: con le release pubblicate li', il mixer avvisa delle versioni nuove
 UPDATE_REPO = "DrP1n/AudioMixer"
 
@@ -1268,19 +1268,40 @@ def version_tuple(text):
 
 
 def latest_release(repo):
-    """(versione, pagina, link dell'installer) dell'ultima release su GitHub, o None se non si
-    riesce a sapere. Il link e' "" se la release non ha l'installer."""
+    """(versione, pagina, link dell'installer, link dello zip portatile) dell'ultima release su
+    GitHub, o None se non si riesce a sapere. Un link e' "" se la release non ha quel file."""
     import urllib.request
     req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest",
                                  headers={"User-Agent": "AudioMixer"})
     with urllib.request.urlopen(req, timeout=10) as r:
         data = json.load(r)
     tag = data.get("tag_name") or ""
-    setup = next((a.get("browser_download_url") or "" for a in data.get("assets") or []
-                  if re.fullmatch(r"AudioMixer_Setup_[\d.]+\.exe", a.get("name") or "")), "")
-    if not setup.startswith(f"https://github.com/{repo}/"):
-        setup = ""  # scarica ed esegue solo file della repo ufficiale
-    return (tag.lstrip("vV"), data.get("html_url") or "", setup) if version_tuple(tag) else None
+
+    def asset(pattern):
+        url = next((a.get("browser_download_url") or "" for a in data.get("assets") or []
+                    if re.fullmatch(pattern, a.get("name") or "")), "")
+        return url if url.startswith(f"https://github.com/{repo}/") else ""  # solo la repo ufficiale
+
+    if not version_tuple(tag):
+        return None
+    return (tag.lstrip("vV"), data.get("html_url") or "",
+            asset(r"AudioMixer_Setup_[\d.]+\.exe"), asset(r"AudioMixer_Portable_[\d.]+\.zip"))
+
+
+def replace_portable(src, dest):
+    """Copia la nuova versione portatile (cartella `src`, estratta dallo zip) sopra `dest`.
+    L'exe in uso non si puo' sovrascrivere ma si puo' rinominare: diventa AudioMixer.exe.old e
+    viene cancellato al prossimo avvio. La cartella data e portable.txt restano come sono."""
+    exe = os.path.join(dest, "AudioMixer.exe")
+    os.replace(exe, exe + ".old")
+    try:
+        shutil.copy2(os.path.join(src, "AudioMixer.exe"), exe)
+    except OSError:
+        os.replace(exe + ".old", exe)  # rimette la versione di prima
+        raise
+    shutil.copytree(os.path.join(src, "lingue"), os.path.join(dest, "lingue"), dirs_exist_ok=True)
+    with contextlib.suppress(OSError):
+        shutil.copy2(os.path.join(src, "LICENSE"), dest)
 DEV_PREFIX = "dev:"
 DEVICE_ICONS = {"in": "\U0001F3A4", "out": "\U0001F3A7"}
 SYSTEM_NAME = "Suoni di sistema"
@@ -6481,8 +6502,8 @@ class Mixer(QWidget):
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _show_update(self, version, url, setup):
-        self._update_url, self._update_setup = url, setup
+    def _show_update(self, version, url, setup, portable):
+        self._update_url, self._update_file = url, portable if PORTABLE else setup
         self.tray.messageClicked.connect(lambda: QDesktopServices.openUrl(QUrl(self._update_url)))
         self.tray.showMessage("Audio Mixer", tr("È disponibile la versione {v}. Clic qui per "
                                                 "scaricarla.", v=version))
@@ -6492,8 +6513,9 @@ class Mixer(QWidget):
 
     def start_update(self):
         """Versione installata: scarica l'installer, lo avvia senza pagine (/S) e chiude il
-        mixer; l'installer lo riapre alla fine. Portatile o da sorgente: apre la pagina di download."""
-        if PORTABLE or not getattr(sys, "frozen", False) or not self._update_setup:
+        mixer; l'installer lo riapre alla fine. Portatile: scarica lo zip, sostituisce i file
+        nella sua cartella e riapre il mixer. Da sorgente: apre la pagina di download."""
+        if not getattr(sys, "frozen", False) or not self._update_file:
             QDesktopServices.openUrl(QUrl(self._update_url))
             return
         self.update_btn.setEnabled(False)
@@ -6501,15 +6523,22 @@ class Mixer(QWidget):
 
         def worker():
             import urllib.request
-            path = os.path.join(tempfile.gettempdir(), self._update_setup.rsplit("/", 1)[1])
+            path = os.path.join(tempfile.gettempdir(), self._update_file.rsplit("/", 1)[1])
             try:
-                req = urllib.request.Request(self._update_setup, headers={"User-Agent": "AudioMixer"})
+                req = urllib.request.Request(self._update_file, headers={"User-Agent": "AudioMixer"})
                 with urllib.request.urlopen(req, timeout=60) as r, open(path, "wb") as f:
                     shutil.copyfileobj(r, f)
+                if PORTABLE:
+                    import zipfile
+                    out = tempfile.mkdtemp(prefix="audiomixer_update_")
+                    with zipfile.ZipFile(path) as z:
+                        z.extractall(out)
+                    path = os.path.join(out, "AudioMixer")  # lo zip contiene la cartella AudioMixer\
             except Exception:
                 self.bridge.call_main.emit(self._update_failed)
                 return
-            self.bridge.call_main.emit(lambda: self._run_installer(path))
+            done = self._swap_portable if PORTABLE else self._run_installer
+            self.bridge.call_main.emit(lambda: done(path))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -6521,10 +6550,21 @@ class Mixer(QWidget):
             return
         self.quit_app()
 
+    def _swap_portable(self, src):
+        try:
+            replace_portable(src, app_dir())
+        except OSError:
+            self._update_failed()
+            return
+        # riapre il mixer dopo qualche secondo, quando questa copia e' chiusa (una sola istanza)
+        subprocess.Popen(f'cmd /c ping -n 4 127.0.0.1 >nul & start "" "{sys.executable}"',
+                         creationflags=subprocess.CREATE_NO_WINDOW)
+        self.quit_app()
+
     def _update_failed(self):
         self.update_btn.setEnabled(True)
         self.update_btn.setText(tr("Aggiornamento non riuscito: apri la pagina"))
-        self._update_setup = ""  # il prossimo clic apre la pagina di download
+        self._update_file = ""  # il prossimo clic apre la pagina di download
 
     def start_midi_learn(self, name):
         """Il prossimo controllo MIDI mosso viene assegnato a `name`: manopola o fader per il
@@ -7953,6 +7993,8 @@ if __name__ == "__main__":
     for problem in LANGUAGE_PROBLEMS:
         log_error(problem)
 
+    with contextlib.suppress(OSError):  # avanzo dell'aggiornamento della versione portatile
+        os.remove(os.path.join(app_dir(), "AudioMixer.exe.old"))
     if already_running():
         sock = QLocalSocket()
         sock.connectToServer(APP_ID)
