@@ -336,6 +336,10 @@
     "Tasti volume": "Teclas de volumen",
     "microfono mutato": "micrófono silenciado",
     "Riduci a icona": "Minimizar",
-    "Ingrandisci": "Maximizar"
+    "Ingrandisci": "Maximizar",
+    "Aggiorna alla {v}": "Actualizar a {v}",
+    "Scarica e installa la nuova versione": "Descargar e instalar la nueva versión",
+    "Download in corso…": "Descargando…",
+    "Aggiornamento non riuscito: apri la pagina": "Error al actualizar: abrir la página"
   }
 }

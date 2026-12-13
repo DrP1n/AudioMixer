@@ -336,6 +336,10 @@
     "Tasti volume": "Volume keys",
     "microfono mutato": "microphone muted",
     "Riduci a icona": "Minimize",
-    "Ingrandisci": "Maximize"
+    "Ingrandisci": "Maximize",
+    "Aggiorna alla {v}": "Update to {v}",
+    "Scarica e installa la nuova versione": "Download and install the new version",
+    "Download in corso…": "Downloading…",
+    "Aggiornamento non riuscito: apri la pagina": "Update failed: open the page"
   }
 }

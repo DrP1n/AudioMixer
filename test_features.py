@@ -196,6 +196,18 @@ class MiscTest(unittest.TestCase):
         self.assertGreater(mixer.version_tuple("v0.4.0"), mixer.version_tuple("0.3.9"))
         self.assertGreater(mixer.version_tuple("0.3.10"), mixer.version_tuple("0.3.9"))
 
+    def test_latest_release_finds_installer(self):
+        import io
+        from unittest import mock
+        base = "https://github.com/DrP1n/AudioMixer/releases/download/v0.7.0/"
+        data = {"tag_name": "v0.7.0", "html_url": "page", "assets": [
+            {"name": "AudioMixer_Portable_0.7.0.zip", "browser_download_url": base + "p.zip"},
+            {"name": "AudioMixer_Setup_0.7.0.exe", "browser_download_url": base + "s.exe"}]}
+        with mock.patch("urllib.request.urlopen", lambda *a, **k: io.BytesIO(json.dumps(data).encode())):
+            self.assertEqual(mixer.latest_release("DrP1n/AudioMixer"), ("0.7.0", "page", base + "s.exe"))
+            data["assets"][1]["browser_download_url"] = "https://evil.example/s.exe"
+            self.assertEqual(mixer.latest_release("DrP1n/AudioMixer")[2], "")
+
     def test_language_files_are_complete(self):
         self.assertEqual(mixer.LANGUAGE_PROBLEMS, [])
         self.assertTrue({"en", "de", "es", "ru"} <= set(mixer.LANGUAGES))

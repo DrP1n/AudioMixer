@@ -336,6 +336,10 @@
     "Tasti volume": "Клавиши громкости",
     "microfono mutato": "микрофон выключен",
     "Riduci a icona": "Свернуть",
-    "Ingrandisci": "Развернуть"
+    "Ingrandisci": "Развернуть",
+    "Aggiorna alla {v}": "Обновить до {v}",
+    "Scarica e installa la nuova versione": "Скачать и установить новую версию",
+    "Download in corso…": "Загрузка…",
+    "Aggiornamento non riuscito: apri la pagina": "Не удалось обновить: открыть страницу"
   }
 }

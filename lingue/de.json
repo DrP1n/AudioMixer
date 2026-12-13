@@ -336,6 +336,10 @@
     "Tasti volume": "Lautstärketasten",
     "microfono mutato": "Mikrofon stumm",
     "Riduci a icona": "Minimieren",
-    "Ingrandisci": "Maximieren"
+    "Ingrandisci": "Maximieren",
+    "Aggiorna alla {v}": "Auf {v} aktualisieren",
+    "Scarica e installa la nuova versione": "Neue Version herunterladen und installieren",
+    "Download in corso…": "Wird heruntergeladen…",
+    "Aggiornamento non riuscito: apri la pagina": "Update fehlgeschlagen: Seite öffnen"
   }
 }

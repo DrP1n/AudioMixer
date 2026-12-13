@@ -467,6 +467,9 @@ QPushButton#winclose:pressed { background: #a32416; color: #ffffff; }
 QPushButton#preset { font-size: ${p12}; font-weight: 600; background: ${raised};
                      border-radius: ${p8}; padding: ${p5} ${p12}; }
 QPushButton#preset:hover { background: ${raised_hover}; }
+QPushButton#update { font-size: ${p11}; font-weight: 700; background: ${accent}; color: ${on_accent};
+                     border: none; border-radius: ${p8}; padding: ${p3} ${p12}; }
+QPushButton#update:disabled { background: ${raised}; color: ${muted}; }
 QCheckBox { spacing: ${p8}; }
 QCheckBox::indicator { width: ${p16}; height: ${p16}; border: 1px solid ${check_border};
                        background: ${input}; border-radius: ${p4}; }
@@ -1255,7 +1258,7 @@ class Bridge(QObject):
 
 
 APP_ID = "audiomixer-single-instance"
-APP_VERSION = "0.6.8"
+APP_VERSION = "0.6.9"
 # "utente/repository" su GitHub: con le release pubblicate li', il mixer avvisa delle versioni nuove
 UPDATE_REPO = "DrP1n/AudioMixer"
 
@@ -1265,14 +1268,19 @@ def version_tuple(text):
 
 
 def latest_release(repo):
-    """(versione, pagina) dell'ultima release su GitHub, o None se non si riesce a sapere."""
+    """(versione, pagina, link dell'installer) dell'ultima release su GitHub, o None se non si
+    riesce a sapere. Il link e' "" se la release non ha l'installer."""
     import urllib.request
     req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest",
                                  headers={"User-Agent": "AudioMixer"})
     with urllib.request.urlopen(req, timeout=10) as r:
         data = json.load(r)
     tag = data.get("tag_name") or ""
-    return (tag.lstrip("vV"), data.get("html_url") or "") if version_tuple(tag) else None
+    setup = next((a.get("browser_download_url") or "" for a in data.get("assets") or []
+                  if re.fullmatch(r"AudioMixer_Setup_[\d.]+\.exe", a.get("name") or "")), "")
+    if not setup.startswith(f"https://github.com/{repo}/"):
+        setup = ""  # scarica ed esegue solo file della repo ufficiale
+    return (tag.lstrip("vV"), data.get("html_url") or "", setup) if version_tuple(tag) else None
 DEV_PREFIX = "dev:"
 DEVICE_ICONS = {"in": "\U0001F3A4", "out": "\U0001F3A7"}
 SYSTEM_NAME = "Suoni di sistema"
@@ -5420,6 +5428,12 @@ class Mixer(QWidget):
             self.status_labels[key] = lab
             status.addWidget(lab)
         status.addStretch(1)
+        self.update_btn = QPushButton()
+        self.update_btn.setObjectName("update")
+        self.update_btn.setCursor(Qt.PointingHandCursor)
+        self.update_btn.clicked.connect(self.start_update)
+        self.update_btn.hide()
+        status.addWidget(self.update_btn)
         root.addLayout(status)
         self.restore_window()  # dopo aver creato i pannelli: ne usa i pulsanti per le misure
         self.apply_panel()
@@ -6467,11 +6481,50 @@ class Mixer(QWidget):
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _show_update(self, version, url):
-        self._update_url = url
+    def _show_update(self, version, url, setup):
+        self._update_url, self._update_setup = url, setup
         self.tray.messageClicked.connect(lambda: QDesktopServices.openUrl(QUrl(self._update_url)))
         self.tray.showMessage("Audio Mixer", tr("È disponibile la versione {v}. Clic qui per "
                                                 "scaricarla.", v=version))
+        self.update_btn.setText(tr("Aggiorna alla {v}", v=version))
+        self.update_btn.setToolTip(tr("Scarica e installa la nuova versione"))
+        self.update_btn.show()
+
+    def start_update(self):
+        """Versione installata: scarica l'installer, lo avvia e chiude il mixer (l'installer lo
+        riapre alla fine). Portatile o da sorgente: apre la pagina di download."""
+        if PORTABLE or not getattr(sys, "frozen", False) or not self._update_setup:
+            QDesktopServices.openUrl(QUrl(self._update_url))
+            return
+        self.update_btn.setEnabled(False)
+        self.update_btn.setText(tr("Download in corso…"))
+
+        def worker():
+            import urllib.request
+            path = os.path.join(tempfile.gettempdir(), self._update_setup.rsplit("/", 1)[1])
+            try:
+                req = urllib.request.Request(self._update_setup, headers={"User-Agent": "AudioMixer"})
+                with urllib.request.urlopen(req, timeout=60) as r, open(path, "wb") as f:
+                    shutil.copyfileobj(r, f)
+            except Exception:
+                self.bridge.call_main.emit(self._update_failed)
+                return
+            self.bridge.call_main.emit(lambda: self._run_installer(path))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _run_installer(self, path):
+        try:
+            os.startfile(path)
+        except OSError:  # UAC rifiutato o file bloccato
+            self._update_failed()
+            return
+        self.quit_app()
+
+    def _update_failed(self):
+        self.update_btn.setEnabled(True)
+        self.update_btn.setText(tr("Aggiornamento non riuscito: apri la pagina"))
+        self._update_setup = ""  # il prossimo clic apre la pagina di download
 
     def start_midi_learn(self, name):
         """Il prossimo controllo MIDI mosso viene assegnato a `name`: manopola o fader per il
